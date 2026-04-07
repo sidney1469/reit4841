@@ -1,0 +1,7 @@
+sv xil_defaultlib -i "../../../../../../../opt/Xilinx/2025.2/data/rsb/busdef" \
+"../../../../hardware_driver_reit4841.gen/sources_1/ip/i2s_receiver_0/sim/i2s_receiver_0.sv" \
+
+verilog xil_defaultlib "glbl.v"
+
+# Do not sort compile order
+nosort
