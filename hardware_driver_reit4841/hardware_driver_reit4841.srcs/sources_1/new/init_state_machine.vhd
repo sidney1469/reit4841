@@ -14,7 +14,7 @@
 -- 
 -- Revision:
 -- Revision 0.01 - File Created
--- Additional Comments:
+-- Additional Comments: 
 -- 
 ----------------------------------------------------------------------------------
 
@@ -32,56 +32,125 @@ use IEEE.NUMERIC_STD.ALL;
 --use UNISIM.VComponents.all;
 
 entity i2s_init_state_machine is
-    Port ( previous_state : in STD_LOGIC;
+    Port ( 
+           previous_state : in STD_LOGIC_VECTOR(7 downto 0);
+           next_state : out STD_LOGIC_VECTOR(7 downto 0);
            mclk : in STD_LOGIC;
            reset : in STD_LOGIC;
-           reg : out unsigned(7 downto 0);
-           data_and : out unsigned(31 downto 0);
-           data_or : out unsigned(31 downto 0)
+           reg : out STD_LOGIC_VECTOR(7 downto 0);
+           data_and : out STD_LOGIC_VECTOR(31 downto 0);
+           data_or : out STD_LOGIC_VECTOR(31 downto 0);
+           is_state_complete : in std_logic;
+           is_running : in std_logic;
+           is_finished : out std_logic;
+           state_complete : out STD_LOGIC
            );
 end i2s_init_state_machine;
 
 architecture Behavioral of i2s_init_state_machine is
  
  ----------- Register Values ------------------------------
- constant INIT : unsigned(7 downto 0) := x"00";
- constant CORE_CONFIG : unsigned(7 downto 0) := x"04";
- constant CONTROL_REG : unsigned(7 downto 0) := x"08";
- constant ICR_REG : unsigned(7 downto 0) := x"10";
- constant INTERUPT_STATUS : unsigned(7 downto 0) := x"14";
- constant TIMING_CONTROL : unsigned(7 downto 0) := x"20";
+ constant INIT : STD_LOGIC_VECTOR(7 downto 0) := x"00";
+ constant CORE_CONFIG : STD_LOGIC_VECTOR(7 downto 0) := x"04";
+ constant CONTROL_REG : STD_LOGIC_VECTOR(7 downto 0) := x"08";
+ constant ICR_REG : STD_LOGIC_VECTOR(7 downto 0) := x"10";
+ constant INTERUPT_STATUS : STD_LOGIC_VECTOR(7 downto 0) := x"14";
+ constant TIMING_CONTROL : STD_LOGIC_VECTOR(7 downto 0) := x"20";
+ constant FINISHED_INIT : STD_LOGIC_VECTOR(7 downto 0) := x"FF";
  ----------------------------------------------------------
  
  ------------ Register Data -------------------------------
- signal a : unsigned(31 downto 0);
- signal o : unsigned(31 downto 0);
- signal pa : unsigned(31 downto 0);
- signal po : unsigned(31 downto 0);
+ signal a : STD_LOGIC_VECTOR(31 downto 0);
+ signal o : STD_LOGIC_VECTOR(31 downto 0);
+ signal pa : STD_LOGIC_VECTOR(31 downto 0);
+ signal po : STD_LOGIC_VECTOR(31 downto 0);
  ----------------------------------------------------------
  
  
- signal current_state : unsigned(7 downto 0) := x"00";
- signal state_complete : std_logic := '0';
+ signal current_state : STD_LOGIC_VECTOR(7 downto 0) := x"00";
    
 begin
-    init_state_machine : process(mclk, reset):
+    init_state_machine : process(mclk, reset)
     begin
-        case current_state is
-            when INIT =>
-                state_complete <= '0';
-                current_state <= CORE_CONFIG;
-                state_complete <= '1';
-            when CORE_CONFIG =>
-                state_complete <= '0';
-                reg <= CORE_CONFIG; 
-                data_and <= x"FFFFFFFE";
-                data_or <= x"00010800";
-                -- LOGIC TO NEXT STATE
-            
-            
-        end case;
+        if rising_edge(mclk) then
+            if is_running = '1' then
+                case current_state is
+                    when INIT =>
+                        state_complete <= '0';
+                        current_state <= CORE_CONFIG;
+                        state_complete <= '1';
+                        if reset = '1' then
+                            current_state <= INIT;
+                        end if;
+                    when CORE_CONFIG =>
+                        state_complete <= '0';            
+                        reg <= CORE_CONFIG; 
+                        data_and <= x"FFFFFFFE";
+                        data_or <= x"00010800";
+                        -- LOGIC TO NEXT STATE
+                        if is_state_complete = '1' then
+                            state_complete <= '1';
+                            current_state <= CONTROL_REG;
+                        end if;
+                        if reset = '1' then
+                            current_state <= INIT;
+                        end if;
+                    when CONTROL_REG =>
+                        state_complete <= '0';
+                        reg <= CONTROL_REG; 
+                        data_and <= x"FFFFFFF8";
+                        data_or <= x"00000000";
+                        -- LOGIC TO NEXT STATE
+                        if is_state_complete = '1' then
+                            state_complete <= '1';
+                            current_state <= ICR_REG;
+                        end if;
+                        if reset = '1' then
+                            current_state <= INIT;
+                        end if;
+                    when ICR_REG =>
+                        state_complete <= '0';
+                        is_finished <= '0';
+                        reg <= ICR_REG; 
+                        data_and <= x"FFFFFFFF";
+                        data_or <= x"80000001";
+                        -- LOGIC TO NEXT STATE
+                        if is_state_complete = '1' then
+                            state_complete <= '1';
+                            current_state <= TIMING_CONTROL;
+                        end if;
+                        if reset = '1' then
+                            current_state <= INIT;
+                        end if;
+                    when TIMING_CONTROL =>
+                        state_complete <= '0';
+                        reg <= TIMING_CONTROL; 
+                        data_and <= x"FFFFFFFF";
+                        data_or <= x"00000004";
+                        -- LOGIC TO NEXT STATE
+                        if is_state_complete = '1' then
+                            state_complete <= '1';
+                            is_finished <= '1';
+                            current_state <= FINISHED_INIT;
+                        end if;
+                        if reset = '1' then
+                            current_state <= INIT;
+                        end if;
+                    when FINISHED_INIT =>
+                        state_complete <= '0';
+                        is_finished <= '1';
+                        data_and <= x"FFFFFFFF";
+                        data_or <= x"00000000";
+                        if reset = '1' then
+                            state_complete <= '1';
+                            is_finished <= '0';
+                            current_state <= INIT;
+                        end if;
+                end case;
+           end if;    
+        end if;  
     end process init_state_machine;
     
-    data_and <= a;
-    data_or <= o;
+    next_state <= current_state; 
+    
 end Behavioral;
